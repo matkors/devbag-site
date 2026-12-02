@@ -219,7 +219,6 @@
     if (chart) { chart.remove(); chart = null; }
     if (!fromHistory) history.pushState(null, '', location.pathname);
     document.title = "DevBag: check the dev's bag";
-    const v = $('#demo');
     if (!keepScroll) scrollTo(0, 0);
   }
 
@@ -307,7 +306,6 @@
     input.value = ca;
     if (!fromHistory) history.pushState(null, '', linkFor(ca));
     document.body.classList.add('has-result');
-    const v = $('#demo'); if (v) v.pause();
     go.disabled = true; go.textContent = 'Checking…';
     skeleton(); scrollTo({ top: 0 });
     try {
@@ -631,13 +629,25 @@
 
   // ---------- hero live preview: a real result card for today's top-earning trending devs, cycling ----------
   let lpTimer = null, lpStarted = false;
+  // fast path: one cached request returns the whole card set, so the hero fills in as soon as the page loads
+  const lpSnap = getJSON('/api/preview').then(({ data }) => {
+    const cs = (data && data.coins) || [];
+    if (!cs.length) return false;
+    showLp(cs[0], 0, cs.length); cycleLp(cs); return true;
+  }).catch(() => false);
   async function livePreview(trend) {
     if (lpStarted) return; lpStarted = true;
+    if (await lpSnap) return;
     const picks = trend.filter(c => c.recipient === 'dev' && c.feeSol > 1).sort((a, b) => b.feeSol - a.feeSol).slice(0, 3);
     if (!picks.length) { $('#stage').hidden = true; return; }
+    // fallback only (the snapshot failed): all lookups at once, show whichever lands first
     const data = [];
-    for (const c of picks) { try { const { data: d } = await getJSON(`/api/lookup?ca=${c.mint}`); if (d && d.kind === 'coin' && !d.error) data.push(d); } catch {} if (data.length === 1) showLp(data[0], 0, picks.length); }
-    if (data.length > 1) { let i = 0; lpTimer = setInterval(() => { if (document.hidden || document.body.classList.contains('has-result')) return; i = (i + 1) % data.length; showLp(data[i], i, data.length); }, 7000); }
+    await Promise.all(picks.map(c => getJSON(`/api/lookup?ca=${c.mint}`).then(({ data: d }) => { if (d && d.kind === 'coin' && !d.error) { data.push(d); if (data.length === 1) showLp(d, 0, picks.length); } }).catch(() => {})));
+    cycleLp(data);
+  }
+  function cycleLp(data) {
+    if (data.length < 2) return; let i = 0;
+    lpTimer = setInterval(() => { if (document.hidden || document.body.classList.contains('has-result')) return; i = (i + 1) % data.length; showLp(data[i], i, data.length); }, 7000);
   }
   function sparkSVG(d) {
     const bars = (d.chart || []).filter(b => b.c > 0); if (bars.length < 2) return '';
@@ -670,25 +680,11 @@
     const lp = $('#lp'), old = lp.firstElementChild;
     if (old && old.classList.contains('lp-in')) { old.classList.add('out'); setTimeout(() => { lp.innerHTML = html; }, 280); } else lp.innerHTML = html;
   }
-  // film: plays muted only while on screen (saves data), "Sound on" restarts it with sound
-  const film = $('#demo');
-  if (film && 'IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { if (!film.src) film.load(); film.play().catch(() => {}); } else film.pause(); }), { threshold: 0.35 }).observe(film);
 
   // ---------- boot ----------
   showRecent(); showWatch();
   loadTrending();
   setInterval(() => { if (!document.hidden && !document.body.classList.contains('has-result')) loadTrending(); }, 120000);
-  const v = $('#demo');
-  // The demo always plays (muted). Matt's PC has reduced motion on, and gating autoplay on it left the hero blank.
-  if (v) v.muted = true;
-  // sound: the film autoplays muted; one tap restarts it from the top with voice and music
-  const snd = $('#snd');
-  if (snd && v) snd.addEventListener('click', () => {
-    const on = v.muted;
-    v.muted = !on; snd.setAttribute('aria-pressed', String(on)); snd.querySelector('span').textContent = on ? 'Sound off' : 'Sound on';
-    snd.setAttribute('aria-label', on ? 'Mute' : 'Play with sound');
-    if (on) { v.currentTime = 0; v.play().catch(() => {}); }
-  });
   hitlog('view');
   const shortC = new URLSearchParams(location.search).get('c');
   if (shortC) hitlog('short');
