@@ -406,7 +406,9 @@
     const mc = (d.market && d.market.mcapUsd) || 0, ath = Math.max((d.market && d.market.athMcapUsd) || 0, mc), dd = ath > 0 ? 1 - mc / ath : 0;
     const pctDown = f => f >= 0.99 ? (Math.floor(f * 1000) / 10).toFixed(1) : String(Math.round(f * 100));   // never round 99.6% up to "100%"
     const sold = now != null && L > 0.05 && now < L * 0.1, holds = now != null && L > 0.05 && now >= L * 0.9;
-    const solo = earned > 0 && (+e.allCoinsSol || 0) <= earned * 1.05;   // the fee wallet earned only from this coin, so its claims are this coin's
+    // the fee wallet earned only from this coin, so its claims are this coin's. Only for a plain wallet: pump.fun fee-sharing accounts pay out
+    // by distribution, which never shows up as a claim, so 'none claimed' would be false there.
+    const solo = d.receiverKind === 'wallet' && earned > 0 && (+e.allCoinsSol || 0) <= earned * 1.05;
     const full = d.cashOutsComplete === true, atl = full ? '' : 'at least ';   // partial claim lists only ever give a lower bound
     const t0 = d.launchedAt ? Date.parse(d.launchedAt) : 0, claims = (d.cashOuts || []).filter(c => c.t >= t0);
     const claimed = claims.reduce((a, c) => a + c.sol, 0), all = solo && earned >= 1 && claimed >= earned * 0.95;
@@ -497,7 +499,7 @@
     else {
       label = rcp === 'shared' ? `Earned by the dev's ${d.shares.length} fee wallets from this coin` : 'Earned by the dev from this coin';
       value = `${solFmt(e.thisCoinSol, 2)} SOL`; usdLine = usd(e.thisCoinUsd);
-      if (split) say.push('The fees go to a <strong>different wallet</strong> than the one that launched it.');
+      if (split) say.push(d.receiverKind === 'feeshare' ? 'The fees go to a <strong>pump.fun fee-sharing account</strong>, not to the wallet that launched it.' : 'The fees go to a <strong>different wallet</strong> than the one that launched it.');
       if (e.allCoinsSol > e.thisCoinSol * 1.05) say.push(`That fee wallet has made <strong>${solFmt(e.allCoinsSol, 0)} SOL</strong> across all its coins.`);
       const st0 = story(d); if (st0 && st0.line) say.push(st0.line);
       if (!say.length) say.push(`From ${(e.daily || []).length} day${(e.daily || []).length === 1 ? '' : 's'} of trading fees.`);
