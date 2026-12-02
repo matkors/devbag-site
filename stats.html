@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="DevBag">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>/* app feel: no pinch or double-tap zoom (iOS Safari ignores user-scalable=no) */
+document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });</script>
+<meta name="robots" content="noindex, nofollow">
+<title>DevBag traffic</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root { --bg: #0b0d14; --panel: #131622; --line: rgba(255,255,255,.08); --ink: #eef1f7; --muted: #a3a9ba; --faint: #737a8e; --mint: #5ef0b0; }
+* { box-sizing: border-box; min-width: 0; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 Sora, system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 18px 60px; }
+h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.02em; }
+.sub { color: var(--faint); margin: 0 0 22px; font-size: 14px; }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 22px; }
+button, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; min-height: 40px; }
+button { cursor: pointer; } button.on { border-color: var(--mint); color: var(--mint); }
+input { width: 260px; font-size: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.kpi b { display: block; font: 600 30px/1.1 "JetBrains Mono", monospace; }
+.kpi span { color: var(--muted); font-size: 13px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 48px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
+.row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row i { height: 8px; border-radius: 4px; background: rgba(255,255,255,.06); overflow: hidden; } .row i em { display: block; height: 100%; background: var(--mint); }
+.row b { text-align: right; font: 500 13px "JetBrains Mono", monospace; }
+.days { display: flex; align-items: flex-end; gap: 6px; height: 140px; padding-top: 10px; }
+.days div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.days em { width: 100%; max-width: 38px; border-radius: 6px 6px 2px 2px; background: var(--mint); min-height: 2px; }
+.days small { font-size: 11px; color: var(--faint); } .days b { font: 500 12px "JetBrains Mono", monospace; }
+.empty { color: var(--faint); font-size: 14px; }
+.err { color: #ff8a7a; }
+@media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } input { width: 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>DevBag traffic</h1>
+  <p class="sub">Counted by our own server: no cookies, no IPs stored. A visitor is one browser on one day.</p>
+  <div class="bar" id="bar">
+    <button type="button" data-d="1">Today</button><button type="button" data-d="7" class="on">7 days</button><button type="button" data-d="30">30 days</button>
+    <form id="kf" hidden><input id="key" type="password" placeholder="Stats key" autocomplete="off"> <button>Open</button></form>
+    <span class="err" id="err"></span>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+{
+  const API = 'https://fee-receipts-api.dialbridge-booking-api.workers.dev';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let key = ''; try { key = localStorage.getItem('devbag_stats_key') || ''; } catch {}
+  let days = 7;
+  const list = (title, rows, empty) => `<div class="card"><h2>${title}</h2>${rows.length ? (() => { const mx = Math.max(...rows.map(r => r.n), 1); return rows.map(r => `<div class="row"><span>${esc(r.k)}</span><i><em style="width:${(r.n / mx * 100).toFixed(1)}%"></em></i><b>${r.n}</b></div>`).join(''); })() : `<p class="empty">${empty || 'Nothing yet.'}</p>`}</div>`;
+  async function load() {
+    $('#err').textContent = '';
+    if (!key) { $('#kf').hidden = false; return; }
+    let r; try { r = await fetch(`${API}/api/stats?days=${days}&key=${encodeURIComponent(key)}`); } catch { $('#err').textContent = 'Could not reach the server.'; return; }
+    if (!r.ok) { $('#err').textContent = 'That key did not work.'; $('#kf').hidden = false; key = ''; return; }
+    const s = await r.json(); $('#kf').hidden = true;
+    const sum = k => s.daily.reduce((a, d) => a + (d[k] || 0), 0), mx = Math.max(...s.daily.map(d => d.visitors), 1);
+    const evs = s.events.map(e => ({ k: e.k.replace(/^share:/, 'Share: ').replace(/^watch:/, 'Watch: ').replace(/^short:$/, 'Opened a short link').replace(/:$/, ''), n: e.n }));
+    $('#out').innerHTML = `<div class="kpis">
+        <div class="kpi"><b>${sum('visitors')}</b><span>visitors (per day, added up)</span></div>
+        <div class="kpi"><b>${sum('views')}</b><span>page views</span></div>
+        <div class="kpi"><b>${s.checks.n}</b><span>coins and wallets checked, by ${s.checks.who}</span></div>
+        <div class="kpi"><b>${sum('shares')}</b><span>share actions</span></div></div>
+      ${days > 1 ? `<div class="card"><h2>Visitors per day</h2><div class="days">${s.daily.map(d => `<div><b>${d.visitors}</b><em style="height:${(d.visitors / mx * 100).toFixed(1)}%"></em><small>${d.day.slice(5)}</small></div>`).join('') || '<p class="empty">Nothing yet.</p>'}</div></div>` : ''}
+      <div class="grid">${list('Where they came from', s.refs, 'No visits yet.')}${list('Countries', s.countries)}${list('Devices', s.devices)}${list('Pages', s.pages)}${list('Campaign tags (?utm_source= or ?ref=)', s.srcs, 'Add ?ref=x to links you post to see them here.')}${list('Actions', evs)}</div>`;
+  }
+  $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; days = +b.dataset.d; document.querySelectorAll('[data-d]').forEach(x => x.classList.toggle('on', x === b)); load(); });
+  $('#kf').addEventListener('submit', e => { e.preventDefault(); key = $('#key').value.trim(); try { localStorage.setItem('devbag_stats_key', key); } catch {} load(); });
+  load();
+}
+</script>
+</body>
+</html>

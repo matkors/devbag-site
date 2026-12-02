@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="DevBag">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>/* app feel: no pinch or double-tap zoom (iOS Safari ignores user-scalable=no) */
+  document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });</script>
+  <title>Every pump.fun dev, ranked · DevBag</title>
+  <meta name="description" content="The pump.fun coins trading right now and exactly what each dev made in creator fees. Search any coin, sort by top earners, newest or market cap. Updated every 10 minutes.">
+  <meta name="theme-color" content="#0b0d14">
+  <meta property="og:title" content="Every pump.fun dev, ranked · DevBag">
+  <meta property="og:description" content="What each dev made from their coin, updated every 10 minutes.">
+  <meta property="og:image" content="https://devbag.org/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fee-receipts-api.dialbridge-booking-api.workers.dev" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=42">
+  <script src="coins.js?v=7" defer></script>
+</head>
+<body class="coins-page">
+  <div class="glow" aria-hidden="true"></div>
+  <header class="nav" id="nav">
+    <a class="brand" href="./" aria-label="DevBag home"><img class="logo" src="logo.svg" alt="" width="34" height="34">DevBag</a>
+    <nav class="capsule" aria-label="Main">
+      <a class="cap-coins on" href="coins.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span>Coins</span><span class="cap-n" id="cap-n">300+</span></a>
+      <a class="cap-l" href="./#trending">Trending</a>
+      <a class="cap-l" href="./#features">Features</a>
+      <a class="cap-l" href="./#how">How it works</a>
+    </nav>
+    <a class="nav-cta" href="./">Check a coin</a>
+  </header>
+
+  <main class="ex">
+    <section class="ex-head">
+      <h1>Every pump.fun dev, <span class="hl">ranked.</span></h1>
+      <p class="lede">The coins trading on pump.fun and exactly what each dev made from them. Updated every 10 minutes.</p>
+      <div class="ex-stats" id="stats">
+        <div><b id="st-n">…</b><span>coins tracked</span></div>
+        <div><b id="st-sol">…</b><span>SOL earned by devs</span></div>
+        <div><b id="st-today">…</b><span>new in the last 24h</span></div>
+      </div>
+    </section>
+
+    <section class="board2" aria-label="Coin leaderboard">
+      <div class="b2-top">
+        <form class="b2-search" id="exf" autocomplete="off" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <label class="sr" for="exq">Search coins</label>
+          <input id="exq" type="search" spellcheck="false" placeholder="Search coin, ticker, CA or dev wallet">
+        </form>
+        <label class="b2-sortm"><span class="sr">Sort by</span>
+          <select id="sortm"><option value="fees:desc">Top earners</option><option value="new:desc">Newest</option><option value="mcap:desc">Market cap</option><option value="peak:desc">Peak</option><option value="fees:asc">Lowest earners</option><option value="name:asc">Name A–Z</option></select>
+        </label>
+        <div class="seg" role="group" aria-label="Who gets the fees" data-key="who">
+          <button type="button" data-v="" aria-pressed="true">All</button>
+          <button type="button" data-v="dev" aria-pressed="false">To the dev</button>
+          <button type="button" data-v="holders" aria-pressed="false">To holders</button>
+        </div>
+        <div class="seg" role="group" aria-label="Launched in" data-key="period">
+          <button type="button" data-v="24h" aria-pressed="false">24h</button>
+          <button type="button" data-v="7d" aria-pressed="false">7d</button>
+          <button type="button" data-v="30d" aria-pressed="false">30d</button>
+          <button type="button" data-v="" aria-pressed="true">All</button>
+        </div>
+      </div>
+      <div class="b2-cols" role="row">
+        <span>#</span>
+        <button type="button" class="sorth" data-sort="name">Coin<i></i></button>
+        <button type="button" class="sorth num" data-sort="mcap">Market cap<i></i></button>
+        <button type="button" class="sorth num" data-sort="peak">Peak<i></i></button>
+        <span class="num">Who gets fees</span>
+        <button type="button" class="sorth num" data-sort="fees">Earned<i></i></button>
+      </div>
+      <div id="rows" aria-live="polite"></div>
+      <p class="ex-empty" id="empty" hidden>No coins match that yet. The list grows every 10 minutes, and every coin anyone checks gets added.</p>
+      <div class="ex-more"><button type="button" class="btn" id="more" hidden>Load more</button><span class="ex-count" id="count"></span></div>
+    </section>
+  </main>
+
+  <footer class="foot"><p>DevBag is free and needs no wallet connection. Earnings are pump.fun creator fees from each coin, with the fee wallet read from Solana. Not financial advice.</p></footer>
+</body>
+</html>
