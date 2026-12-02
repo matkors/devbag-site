@@ -1116,3 +1116,17 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .tk-s b small { font-size: 12px; }
 /* v17c: the fee chart fills its card instead of floating at the bottom */
 .c-days .fx { flex: 1; min-height: 170px; margin-top: 16px; }
+
+/* v18: the verdict stamp (receipt ink stamp: one call per coin, words always present) */
+.ce-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.stamp { display: inline-block; font: 800 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--amber);
+  padding: 7px 11px 6px; border: 2.5px solid currentColor; border-radius: 7px; transform: rotate(-5deg); white-space: nowrap;
+  background: color-mix(in oklch, currentColor 8%, transparent); animation: stamp-in .42s cubic-bezier(0.22, 1, 0.36, 1) .25s both; }
+.stamp.red { color: oklch(0.74 0.17 25); } .stamp.mint { color: var(--mint); }
+@keyframes stamp-in { from { opacity: 0; transform: rotate(-5deg) scale(1.7); } 60% { opacity: 1; } to { opacity: 1; transform: rotate(-5deg) scale(1); } }
+.lp-kpi { position: relative; }
+.lp-kpi .stamp { position: absolute; top: 16px; right: 16px; font-size: 11.5px; padding: 6px 9px 5px; border-width: 2px; }
+.say strong { color: var(--ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+@media (max-width: 640px) { .stamp { font-size: 11.5px; padding: 6px 9px 5px; } }
+.lp-kpi .stamp { color: var(--amber); } .lp-kpi .stamp.red { color: oklch(0.74 0.17 25); } .lp-kpi .stamp.mint { color: var(--mint); }

@@ -76,6 +76,13 @@
     g.fillStyle = MUTED; g.font = '500 24px Sora'; g.fillText(s.label, 64, 286);
     fit(s.value, '600 #px "JetBrains Mono"', 104, colW); g.fillStyle = s.color || MINT; g.fillText(s.value, 60, 384);
     g.fillStyle = '#c9cddb'; g.font = '500 30px "JetBrains Mono"'; g.fillText(s.usd || '', 64, 436);
+    if (s.stamp) {
+      const col = { red: '#ff8a7a', amber: '#f2c46b', mint: '#5ef0b0' }[s.stamp.tone] || '#f2c46b', txt = s.stamp.t.toUpperCase();
+      g.font = '800 26px "JetBrains Mono"'; const sw = g.measureText(txt).width + 44, uw = s.usd ? g.measureText(s.usd).width * 0.9 : 0;
+      g.save(); g.translate(Math.max(64 + uw + 40, 330) + sw / 2, 448); g.rotate(-0.07);
+      g.globalAlpha = 0.92; rrect(g, -sw / 2, -30, sw, 60, 10); g.strokeStyle = col; g.lineWidth = 4; g.stroke();
+      g.fillStyle = col; g.textAlign = 'center'; g.fillText(txt, 0, 9); g.restore(); g.textAlign = 'left';
+    }
     // chart panel
     if (hasChart) {
       const px = 668, py = 128, pw = 468, ph = 336;
@@ -350,7 +357,7 @@
       <div class="fx-x"><span>${dayS(ds[0].day + 'T00:00:00Z')}</span><span>${dayS(mid.day + 'T00:00:00Z')}</span><span>${dayS(ds[ds.length - 1].day + 'T00:00:00Z')}</span></div>`;
   }
 
-  const sev = { devbuy: 'red', bundle: 'red', bundlers: 'red', serial: 'amber', devbag: 'amber', top10: 'amber', split: 'sky', mode: 'sky', shared: 'amber' };
+  const sev = { exit: 'red', crashclaim: 'amber', devbuy: 'red', bundle: 'red', bundlers: 'red', serial: 'amber', devbag: 'amber', top10: 'amber', split: 'sky', mode: 'sky', shared: 'amber' };
 
   function track(sl, coins, cur) {
     if (!sl) return '';
@@ -387,6 +394,55 @@
   const LOCK = on => on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
   const SEVN = { red: 'High', amber: 'Watch', sky: 'Note' };
+
+  // ---------- the verdict: one stamp + one plain sentence about what the dev actually did ----------
+  // Facts only, all from the lookup: fees earned, fee claims (only counted as this coin's when the fee wallet earned from nothing else),
+  // the dev's launch buy vs what they hold now, and how far the coin is below its peak. Used by the result page, the hero preview,
+  // the share image and the X post, so they always say the same thing.
+  function story(d) {
+    const e = d.earnings || {}, rcp = e.note === 'no-fee' ? 'none' : d.recipient;
+    if (rcp !== 'dev' && rcp !== 'shared') return null;
+    const earned = +e.thisCoinSol || 0, sf = d.safety || {}, L = d.launch ? +d.launch.devPct || 0 : 0, now = sf.devNowPct;
+    const mc = (d.market && d.market.mcapUsd) || 0, ath = Math.max((d.market && d.market.athMcapUsd) || 0, mc), dd = ath > 0 ? 1 - mc / ath : 0;
+    const pctDown = f => f >= 0.99 ? (Math.floor(f * 1000) / 10).toFixed(1) : String(Math.round(f * 100));   // never round 99.6% up to "100%"
+    const sold = now != null && L > 0.05 && now < L * 0.1, holds = now != null && L > 0.05 && now >= L * 0.9;
+    const solo = earned > 0 && (+e.allCoinsSol || 0) <= earned * 1.05;   // the fee wallet earned only from this coin, so its claims are this coin's
+    const full = d.cashOutsComplete === true, atl = full ? '' : 'at least ';   // partial claim lists only ever give a lower bound
+    const t0 = d.launchedAt ? Date.parse(d.launchedAt) : 0, claims = (d.cashOuts || []).filter(c => c.t >= t0);
+    const claimed = claims.reduce((a, c) => a + c.sol, 0), all = solo && earned >= 1 && claimed >= earned * 0.95;
+    // when did the price break: first chart bar after the peak that sits 80%+ below it; the drop is measured at the biggest claim after that
+    const bars = (d.chart || []).filter(b => b.c > 0); let pk = 0; bars.forEach((b, i) => { if ((b.h || b.c) > (bars[pk].h || bars[pk].c)) pk = i; });
+    const peakV = bars.length ? (bars[pk].h || bars[pk].c) : 0, brk = bars.slice(pk).find(b => b.c <= peakV * 0.2);
+    const after = brk ? claims.filter(c => c.t >= brk.t) : [], afterSol = after.reduce((a, c) => a + c.sol, 0);
+    const big = after.reduce((m, c) => !m || c.sol > m.sol ? c : m, null), at = big ? bars.filter(b => b.t <= big.t).pop() : null;
+    const fall = at && peakV ? 1 - at.c / peakV : 0, crashClaim = solo && afterSol >= 1 && fall >= 0.8;
+    const S = v => solFmt(v, v >= 100 ? 0 : 1);
+    // the stamp: one call, the most telling fact wins
+    let stamp = null;
+    if (sold && dd >= 0.8) stamp = { t: 'Dev sold out', tone: 'red' };
+    else if (sold) stamp = { t: 'Dev sold', tone: 'amber' };
+    else if (all) stamp = { t: 'Fees cashed out', tone: 'amber' };
+    else if (holds && L >= 1) stamp = { t: 'Dev still holding', tone: 'mint' };
+    else if (solo && full && earned >= 1 && claimed < earned * 0.05) stamp = { t: 'Fees unclaimed', tone: 'mint' };
+    // the sentence
+    const parts = [];
+    if (all) parts.push('The dev has claimed <strong>all of it</strong>.');
+    else if (solo && claimed >= 0.5) parts.push(`The dev has claimed ${atl}<strong>${S(claimed)} SOL</strong> of it.`);
+    else if (solo && full && earned >= 1) parts.push('None of it has been claimed yet.');
+    if (crashClaim) parts.push(`${full ? '' : 'At least '}<strong>${S(afterSol)} SOL</strong> came out after the price had fallen ${pctDown(fall)}% from its peak.`);
+    if (sold) parts.push(`The dev sold the <strong>${pctF(L)}</strong> they bought at launch.`);
+    else if (holds && L >= 0.5) parts.push(`The dev still holds the ${pctF(L)} they bought at launch.`);
+    const flags = [];
+    if (sold && dd >= 0.8) flags.push({ id: 'exit', text: `The dev sold everything they bought at launch, and the coin is ${pctDown(dd)}% below its peak.` });
+    if (crashClaim) flags.push({ id: 'crashclaim', text: `The dev claimed ${atl}${S(afterSol)} SOL in fees after the price had already fallen ${pctDown(fall)}% from its peak.` });
+    // the X post: the same facts, no markup
+    const x = [];
+    if (sold) x.push(`sold their ${pctF(L)} bag`);
+    if (crashClaim) x.push(`claimed ${atl}${S(afterSol)} SOL after the price fell ${pctDown(fall)}%`);
+    else if (all) x.push('claimed all of it');
+    return { stamp, line: parts.join(' '), flags, x, crash: crashClaim, down: dd >= 0.5 ? pctDown(dd) : null };
+  }
+  const stampHTML = st => st ? `<span class="stamp ${st.tone}" role="note">${esc(st.t)}</span>` : '';
   // Each meter runs from 0 to twice its 'bad' line, so small holdings still show; the right end is labelled.
   function safetyCard(d, ws) {
     const sf = d.safety || {}, h = d.holders || {}, L = d.launch ? d.launch.devPct : null, tones = [];
@@ -443,24 +499,28 @@
       value = `${solFmt(e.thisCoinSol, 2)} SOL`; usdLine = usd(e.thisCoinUsd);
       if (split) say.push('The fees go to a <strong>different wallet</strong> than the one that launched it.');
       if (e.allCoinsSol > e.thisCoinSol * 1.05) say.push(`That fee wallet has made <strong>${solFmt(e.allCoinsSol, 0)} SOL</strong> across all its coins.`);
+      const st0 = story(d); if (st0 && st0.line) say.push(st0.line);
       if (!say.length) say.push(`From ${(e.daily || []).length} day${(e.daily || []).length === 1 ? '' : 's'} of trading fees.`);
     }
     if (e.otherToken && rcp !== 'none') say.push('These fees were paid out in another token, shown at their value in SOL today.');
+    const st = story(d), wsAll = [...(st ? st.flags : []), ...(d.warnings || [])];
     const cpts = (d.chart || []).filter(b => b.c > 0).map(b => b.c * 1e9); if (cpts.length && d.market.mcapUsd > 0) cpts.push(d.market.mcapUsd);
-    const nFlags = (d.warnings || []).filter(w => (sev[w.id] || 'amber') !== 'sky').length;
-    share = { title: d.name, sub: `$${d.symbol} · ${short(d.mint)}`, image: imgUrl(d.mint), label, value, usd: usdLine ? `≈ ${usdLine}` : '', color: cls === 'sky' ? '#8cc8ff' : cls === 'dim' ? '#f4f5fa' : '#5ef0b0', file: d.symbol,
+    const nFlags = wsAll.filter(w => (sev[w.id] || 'amber') !== 'sky').length;
+    share = { stamp: st && st.stamp, title: d.name, sub: `$${d.symbol} · ${short(d.mint)}`, image: imgUrl(d.mint), label, value, usd: usdLine ? `≈ ${usdLine}` : '', color: cls === 'sky' ? '#8cc8ff' : cls === 'dim' ? '#f4f5fa' : '#5ef0b0', file: d.symbol,
       chart: cpts, mcapText: usd(d.market.mcapUsd), peakText: usd(Math.max(...cpts, 0)),
       chips: [['Market cap', usd(d.market.mcapUsd)], ['Peak', usd(d.market.athMcapUsd)], (ds => ds ? ['Dev holds', pctF(ds.now) + (ds.sold ? ' (sold)' : ''), ds.sold ? 'red' : ''] : ['Holders', d.holders && d.holders.total ? d.holders.total.toLocaleString('en-US') : '?'])(devState(d)), ['Red flags', String(nFlags), nFlags ? 'red' : '']] };
     const xText = rcp === 'dev' || rcp === 'shared' ? `The dev of $${d.symbol} made ${solFmt(e.thisCoinSol, 2)} SOL (${usd(e.thisCoinUsd)}) in creator fees from this coin.` : rcp === 'holders' ? `$${d.symbol} pays its fees to holders, not the dev.` : `What did the dev of $${d.symbol} make?`;
-    const dsx = devState(d), xFull = xText + (dsx && dsx.sold ? ` The dev bought ${pctF(dsx.L)} at launch and now holds ${pctF(dsx.now)}.` : '');
+    const dsx = devState(d), xFull = st && st.x.length && (rcp === 'dev' || rcp === 'shared')
+      ? `The dev of $${d.symbol} made ${solFmt(e.thisCoinSol, 2)} SOL (${usd(e.thisCoinUsd)}) in creator fees, ${st.x.length > 1 ? st.x.slice(0, -1).join(', ') + ' and ' + st.x[st.x.length - 1] : st.x[0]}.${st.down && !st.crash ? ` The coin is ${st.down}% below its peak.` : ''}`
+      : xText + (dsx && dsx.sold ? ` The dev bought ${pctF(dsx.L)} at launch and now holds ${pctF(dsx.now)}.` : '');
     const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(xFull)}&url=${encodeURIComponent(location.origin + linkFor(d.mint))}`;
     share.post = xFull; share.link = shortLink(d.mint); share.text = `${xFull}\n\n${share.link}`; prepCard();
 
     // Flags
-    const ws = d.warnings || [];
+    const ws = wsAll;
     const flags = ws.length ? `<ul class="flags">${ws.map(w => `<li class="flag ${sev[w.id] || 'amber'}">${esc(w.text)}</li>`).join('')}</ul>` : `<div class="clean">No red flags found in the launch or holders.</div>`;
     const h = d.holders || {};
-    const mc = d.market.mcapUsd || 0, ath = Math.max(d.market.athMcapUsd || 0, mc), off = ath > 0 ? Math.round((1 - mc / ath) * 100) : 0;
+    const mc = d.market.mcapUsd || 0, ath = Math.max(d.market.athMcapUsd || 0, mc), offF = ath > 0 ? 1 - mc / ath : 0, off = offF >= 0.99 ? (Math.floor(offF * 1000) / 10).toFixed(1) : Math.round(offF * 100);
     const pk = ath > 0 ? `<div class="stat peakbar"><div class="pb-top"><span>Market cap</span><b>${usd(mc)}</b></div><div class="pb-track" role="img" aria-label="Market cap is ${off}% below its peak"><i style="width:${Math.max(1.5, mc / ath * 100).toFixed(1)}%"></i></div><div class="pb-foot"><span>${off <= 2 ? 'At its peak right now' : `${off}% below its peak`}</span><span>Peak ${usd(ath)}</span></div></div>` : `<div class="stat"><b>${usd(mc)}</b><span>Market cap</span></div>`;
     const stats = `<div class="stats">${pk}<div class="stat"><b>${h.total ? h.total.toLocaleString('en-US') : '?'}</b><span>Holders</span></div></div>`;
 
@@ -500,7 +560,7 @@
     out.innerHTML = `<div class="dash dash2">
       <div class="card c-head">${img(d.mint, 'ci')}<div><div class="c-title">${esc(d.name)}<span class="sym">$${esc(d.symbol)}</span></div><div class="c-tags">${tags}</div></div><div class="c-links">${linksAll}</div></div>
       <div class="card c-earn2">
-        <div class="ce-main"><div class="label">${label}</div><div class="kpi"><b class="${cls}">${value}</b>${usdLine ? `<span>≈ ${usdLine}</span>` : ''}</div><p class="say">${say.join(' ')}</p>
+        <div class="ce-main"><div class="ce-top"><div class="label">${label}</div>${stampHTML(st && st.stamp)}</div><div class="kpi"><b class="${cls}">${value}</b>${usdLine ? `<span>≈ ${usdLine}</span>` : ''}</div><p class="say">${say.join(' ')}</p>
           <div class="actions"><button type="button" class="btn primary" data-post>${X_ICO}Post on X</button><button type="button" class="btn" data-save>Save image</button><button type="button" class="btn" data-share>Copy link</button></div></div>
         ${stats}
       </div>
@@ -663,14 +723,14 @@
       <path d="${path} L${W - P} ${H} L${P} ${H} Z" fill="url(#lpa)"/><path class="lp-line" d="${path}" fill="none" stroke="#5ef0b0" stroke-width="2.5" vector-effect="non-scaling-stroke" pathLength="1"/>
       ${dots.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="5" fill="#f2c46b" stroke="#0d0f17" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`;
   }
-  const sevL = { devbuy: 'red', bundle: 'red', bundlers: 'red', serial: 'amber', devbag: 'amber', top10: 'amber', split: 'sky', mode: 'sky', shared: 'amber' };
+  const sevL = { exit: 'red', crashclaim: 'amber', devbuy: 'red', bundle: 'red', bundlers: 'red', serial: 'amber', devbag: 'amber', top10: 'amber', split: 'sky', mode: 'sky', shared: 'amber' };
   function showLp(d, i, n) {
-    const e = d.earnings || {}, ws = (d.warnings || []).slice(0, 2);
+    const e = d.earnings || {}, st = story(d), ws = [...(st ? st.flags : []), ...(d.warnings || [])].slice(0, 2);
     const html = `<div class="lp-in">
       <div class="lp-head">${img(d.mint, 'lp-img')}<div class="lp-t"><b>${esc(d.name)}</b><span>$${esc(d.symbol)} · ${usd(d.market.mcapUsd)} mcap</span></div><span class="lp-live"><i></i>Trending #${i + 1} right now</span></div>
       <div class="lp-body">
         <div class="lp-left">
-          <div class="lp-kpi"><span>Earned by the dev from this coin</span><b>${solFmt(e.thisCoinSol, 2)} <small>SOL</small></b><em>≈ ${usd(e.thisCoinUsd)}</em></div>
+          <div class="lp-kpi">${stampHTML(st && st.stamp)}<span>Earned by the dev from this coin</span><b>${solFmt(e.thisCoinSol, 2)} <small>SOL</small></b><em>≈ ${usd(e.thisCoinUsd)}</em></div>
           <ul class="lp-flags">${ws.length ? ws.map(w => `<li class="flag ${sevL[w.id] || 'amber'}">${esc(w.text)}</li>`).join('') : '<li class="clean">No red flags in the launch or holders.</li>'}</ul>
         </div>
         <div class="lp-chart"><div class="lp-ch-h"><span>Market cap</span><b>${usd(d.market.mcapUsd)}</b></div>${sparkSVG(d)}<div class="lp-legend"><i></i>dev cashed out</div></div>
