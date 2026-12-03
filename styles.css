@@ -1130,3 +1130,18 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 @media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
 @media (max-width: 640px) { .stamp { font-size: 11.5px; padding: 6px 9px 5px; } }
 .lp-kpi .stamp { color: var(--amber); } .lp-kpi .stamp.red { color: oklch(0.74 0.17 25); } .lp-kpi .stamp.mint { color: var(--mint); }
+
+/* Coins page on phones: the launch-age filter (24h / 7d / 30d) gets its own full-width row, and the stat labels stay on one line */
+@media (max-width: 640px) {
+  .board2 .seg[data-key="period"] { display: flex; flex: 1 1 100%; }
+  .board2 .seg[data-key="period"] button { flex: 1; }
+}
+@media (min-width: 355px) and (max-width: 640px) {
+  .ex-stats { grid-template-columns: auto auto auto; gap: 6px; }
+  .ex-stats div { padding: 12px 8px; }
+  .ex-stats span { display: block; white-space: nowrap; font-size: 10.5px; }
+}
+@media (min-width: 355px) and (max-width: 389px) {
+  .ex-stats div { padding: 12px 6px; }
+  .ex-stats span { font-size: 10px; }
+}
