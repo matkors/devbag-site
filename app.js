@@ -53,81 +53,97 @@
     await document.fonts.ready;
     const W = 1200, H = 675, c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
     const g = c.getContext('2d'); g.scale(2, 2); g.textBaseline = 'alphabetic';
-    const MINT = '#5ef0b0', INK = '#f4f5fa', MUTED = '#9aa0b4', FAINT = '#6b7187';
-    // background: deep ink, faint dot grid, one soft mint glow behind the chart
-    g.fillStyle = '#0b0d14'; g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(255,255,255,0.045)'; for (let y = 20; y < H; y += 28) for (let x = 20; x < W; x += 28) g.fillRect(x, y, 1.5, 1.5);
-    const glow = g.createRadialGradient(900, 330, 0, 900, 330, 460); glow.addColorStop(0, 'rgba(94,240,176,0.16)'); glow.addColorStop(1, 'rgba(94,240,176,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
-    const [logo, pic] = await Promise.all([loadImg('logo.svg'), s.image ? loadImg(s.image.replace('86x86', '256x256')) : null]);
-    // brand row
-    if (logo) g.drawImage(logo, 64, 44, 44, 44);
-    g.fillStyle = INK; g.font = '700 28px Sora'; g.fillText('DevBag', logo ? 120 : 64, 76);
-    g.font = '500 18px "JetBrains Mono"'; const tag = 'DEV FEE CHECK · ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
-    const tw = g.measureText(tag).width; rrect(g, W - 64 - tw - 36, 46, tw + 36, 40, 20); g.fillStyle = 'rgba(94,240,176,0.10)'; g.fill(); g.strokeStyle = 'rgba(94,240,176,0.35)'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = MINT; g.fillText(tag, W - 64 - tw - 18, 72);
-    // coin
-    let x = 64;
-    if (pic) { g.save(); g.beginPath(); g.arc(64 + 34, 160, 34, 0, Math.PI * 2); g.clip(); g.drawImage(pic, 64, 126, 68, 68); g.restore(); g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2; g.beginPath(); g.arc(98, 160, 35, 0, Math.PI * 2); g.stroke(); x = 150; }
-    const fit = (txt, font, size, max) => { let z = size; do { g.font = font.replace('#', z); z -= 2; } while (g.measureText(txt).width > max && z > 14); return z + 2; };
-    fit(s.title, '700 #px Sora', 40, 520 - x + 64); g.fillStyle = INK; g.fillText(s.title, x, 156);
-    g.fillStyle = MUTED; g.font = '500 20px "JetBrains Mono"'; g.fillText(s.sub, x, 188);
-    // the number
-    const hasChart = s.chart && s.chart.length > 2, hasBars = !hasChart && s.bars && s.bars.length > 1, colW = hasChart || hasBars ? 560 : W - 128;
-    g.fillStyle = MUTED; g.font = '500 24px Sora'; g.fillText(s.label, 64, 286);
-    fit(s.value, '600 #px "JetBrains Mono"', 104, colW); g.fillStyle = s.color || MINT; g.fillText(s.value, 60, 384);
-    g.fillStyle = '#c9cddb'; g.font = '500 30px "JetBrains Mono"'; g.fillText(s.usd || '', 64, 436);
-    if (s.stamp) {
-      const col = { red: '#ff8a7a', amber: '#f2c46b', mint: '#5ef0b0' }[s.stamp.tone] || '#f2c46b', txt = s.stamp.t.toUpperCase();
-      g.font = '800 26px "JetBrains Mono"'; const sw = g.measureText(txt).width + 44, uw = s.usd ? g.measureText(s.usd).width * 0.9 : 0;
-      g.save(); g.translate(Math.max(64 + uw + 40, 330) + sw / 2, 448); g.rotate(-0.07);
-      g.globalAlpha = 0.92; rrect(g, -sw / 2, -30, sw, 60, 10); g.strokeStyle = col; g.lineWidth = 4; g.stroke();
-      g.fillStyle = col; g.textAlign = 'center'; g.fillText(txt, 0, 9); g.restore(); g.textAlign = 'left';
+    const MINT = '#5ef0b0', INK = '#f2f4f1', BG = '#0a0d0c', RED = '#ff7a66', AMB = '#f5c26b', a = v => `rgba(242,244,241,${v})`;
+    const TONE = { red: [RED, 'rgba(255,95,75,.1)', 'rgba(255,95,75,.3)'], mint: [MINT, 'rgba(94,240,176,.1)', 'rgba(94,240,176,.3)'], amber: [AMB, 'rgba(245,194,107,.1)', 'rgba(245,194,107,.3)'] };
+    const ls = v => { try { g.letterSpacing = v; } catch {} };
+    const font = (f, sp = '0px') => { g.font = f; ls(sp); };
+    const wrap = (txt, max) => { const out = []; let line = ''; for (const w of String(txt).split(/\s+/)) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
+    // background: near-black, one soft mint glow behind the panel
+    g.fillStyle = BG; g.fillRect(0, 0, W, H);
+    const glow = g.createRadialGradient(900, 330, 0, 900, 330, 520); glow.addColorStop(0, 'rgba(94,240,176,0.075)'); glow.addColorStop(1, 'rgba(94,240,176,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    const [logo, pic] = await Promise.all([loadImg('brand-pfp.png').then(i => i || loadImg('logo.svg')), s.image ? loadImg(s.image.replace('86x86', '256x256')) : null]);
+    // ---- left column
+    const L = 72, CW = 560;
+    if (logo) { g.save(); g.beginPath(); g.arc(L + 17, 75, 17, 0, Math.PI * 2); g.clip(); g.drawImage(logo, L, 58, 34, 34); g.restore(); }
+    g.fillStyle = INK; font('600 19px Sora', '-0.2px'); g.fillText('DevBag', L + (logo ? 46 : 0), 82);
+    let tx = L;
+    if (pic) { g.save(); rrect(g, L, 156, 58, 58, 14); g.clip(); g.drawImage(pic, L, 156, 58, 58); g.restore(); tx = L + 74; }
+    let z = 34; do { font(`700 ${z}px Sora`, '-0.7px'); z -= 2; } while (g.measureText(s.title).width > CW - (tx - L) - 10 && z > 18);
+    g.fillStyle = INK; g.fillText(s.title, tx, 190);
+    g.fillStyle = a(.5); font('500 14px "JetBrains Mono"'); g.fillText(s.sub, tx, 210);
+    g.fillStyle = a(.62); font('400 17px Sora'); g.fillText(s.label, L, 282);
+    // the number: digits big, unit small in mint
+    const m = /^(.*?)\s*(SOL)$/.exec(s.value || ''), num = m ? m[1] : s.value, unit = m ? m[2] : '';
+    let bz = num.length > 8 ? 78 : 92; font(`700 ${bz}px Sora`, `${-0.045 * bz}px`);
+    while (g.measureText(num).width + (unit ? 140 : 0) > CW && bz > 48) { bz -= 4; font(`700 ${bz}px Sora`, `${-0.045 * bz}px`); }
+    const vy = 288 + bz * 0.8; g.fillStyle = unit ? INK : (s.color || INK); g.fillText(num, L - 2, vy);
+    if (unit) { const nw = g.measureText(num).width; font(`700 ${Math.round(bz / 2)}px Sora`, '-0.9px'); g.fillStyle = s.color || MINT; g.fillText(unit, L + nw + 12, vy); }
+    let y = vy + 44;
+    if (s.usd) { g.fillStyle = a(.7); font('500 22px "JetBrains Mono"'); g.fillText(s.usd, L, y); y += 12; }
+    if (s.story) {
+      font('400 19px Sora'); g.fillStyle = INK; const lines = []; 
+      for (const sen of s.story.split(/(?<=[.!?])\s+/)) { const next = wrap((lines.length ? lines.join(' ') + ' ' : '') + sen.trim(), 470); if (next.length > 3) break; lines.splice(0, lines.length, next.join('\n')); }
+      (lines[0] || '').split('\n').forEach((ln, i) => g.fillText(ln, L, y + 38 + i * 27));
     }
-    // chart panel
-    if (hasChart) {
-      const px = 668, py = 128, pw = 468, ph = 336;
-      rrect(g, px, py, pw, ph, 22); g.fillStyle = 'rgba(255,255,255,0.03)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 1; g.stroke();
-      g.fillStyle = MUTED; g.font = '500 18px Sora'; g.fillText('Market cap', px + 24, py + 40);
-      g.fillStyle = INK; g.font = '600 22px "JetBrains Mono"'; g.textAlign = 'right'; g.fillText(s.mcapText || '', px + pw - 24, py + 40); g.textAlign = 'left';
-      const v = s.chart.map(n => Math.log10(Math.max(n, 1))), mn = Math.min(...v), mx = Math.max(...v), n = v.length - 1;
-      const cx = px + 24, cw = pw - 48, cy = py + 70, ch = ph - 100;
-      const pt = i => [cx + i / n * cw, cy + (1 - (v[i] - mn) / ((mx - mn) || 1)) * ch];
-      g.beginPath(); v.forEach((_, i) => { const [a, b] = pt(i); i ? g.lineTo(a, b) : g.moveTo(a, b); });
-      const line = new Path2D(); v.forEach((_, i) => { const [a, b] = pt(i); i ? line.lineTo(a, b) : line.moveTo(a, b); });
-      g.lineTo(cx + cw, cy + ch); g.lineTo(cx, cy + ch); g.closePath();
-      const fill = g.createLinearGradient(0, cy, 0, cy + ch); fill.addColorStop(0, 'rgba(94,240,176,0.28)'); fill.addColorStop(1, 'rgba(94,240,176,0)'); g.fillStyle = fill; g.fill();
-      g.strokeStyle = MINT; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(line);
-      let top = 0; v.forEach((y, i) => { if (y > v[top]) top = i; });
-      const [tx, ty] = pt(top), [ex, ey] = pt(n);
-      g.fillStyle = INK; g.beginPath(); g.arc(tx, ty, 5, 0, Math.PI * 2); g.fill();
-      g.font = '500 15px "JetBrains Mono"'; g.fillStyle = MUTED; g.textAlign = tx > px + pw - 120 ? 'right' : tx < px + 120 ? 'left' : 'center'; g.fillText('PEAK', tx, Math.max(py + 66, ty - 14)); g.textAlign = 'left';
-      g.fillStyle = MINT; g.beginPath(); g.arc(ex, ey, 7, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#0b0d14'; g.lineWidth = 3; g.stroke();
-    }
+    font('400 15px Sora'); g.fillStyle = a(.55); const ft = 'Check any pump.fun dev · '; g.fillText(ft, L, 619);
+    g.fillStyle = MINT; font('600 15px Sora'); g.fillText('devbag.org', L + (font('400 15px Sora'), g.measureText(ft).width), 619);
+    // ---- right panel
+    const pts = s.series || [], hasChart = pts.length > 2, barsOk = (s.bars || []).filter(b => b[1] >= 0.05), hasBars = !hasChart && barsOk.length > 1;
+    const recRows = !hasChart && !hasBars && !s.series ? (s.rows || s.chips || []).slice(0, 6) : null;
+    const pw = 452, ph = recRows ? 96 + recRows.length * 64 : H - 58 - 56, px = 676, py = recRows ? Math.round((H - ph) / 2) : 58, ix = px + 28, iw = pw - 56;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 60; g.shadowOffsetY = 24; rrect(g, px, py, pw, ph, 22); g.fillStyle = '#101413'; g.fill(); g.restore();
+    const pg = g.createLinearGradient(0, py, 0, py + ph); pg.addColorStop(0, 'rgba(255,255,255,.045)'); pg.addColorStop(1, 'rgba(255,255,255,.02)');
+    rrect(g, px, py, pw, ph, 22); g.fillStyle = pg; g.fill(); g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 1; g.stroke();
+    const pill = (t, tone, right, top) => {
+      const [fg, bgc, bd] = TONE[tone] || TONE.amber; font('700 11.5px "JetBrains Mono"', '1.2px'); const txt = t.toUpperCase(), w = g.measureText(txt).width + 36;
+      rrect(g, right - w, top, w, 28, 14); g.fillStyle = bgc; g.fill(); g.strokeStyle = bd; g.stroke();
+      g.fillStyle = fg; g.beginPath(); g.arc(right - w + 14, top + 14, 3, 0, Math.PI * 2); g.fill(); g.fillText(txt, right - w + 24, top + 18.5); ls('0px');
+    };
     if (hasBars) {
-      const px = 668, py = 128, pw = 468, ph = 336, bars = s.bars.slice(0, 5), mx = Math.max(...bars.map(b => b[1]), 0.0001);
-      rrect(g, px, py, pw, ph, 22); g.fillStyle = 'rgba(255,255,255,0.03)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 1; g.stroke();
-      g.fillStyle = MUTED; g.font = '500 18px Sora'; g.fillText('Where the fees came from', px + 24, py + 40);
-      const step = Math.min(56, (ph - 80) / bars.length);
+      g.fillStyle = a(.55); font('400 14px Sora'); g.fillText('Where the fees came from', ix, py + 38);
+      const bars = barsOk.slice(0, 6), mx = Math.max(...bars.map(b => b[1]), 0.0001), step = Math.min(70, (ph - 90) / bars.length);
       bars.forEach(([n, v], k) => {
-        const y = py + 78 + k * step;
-        g.font = '500 17px Sora'; g.fillStyle = INK; let nm = n; while (g.measureText(nm).width > 250 && nm.length > 4) nm = nm.slice(0, -2); if (nm !== n) nm += '…'; g.fillText(nm, px + 24, y);
-        g.font = '600 17px "JetBrains Mono"'; g.fillStyle = MINT; g.textAlign = 'right'; g.fillText(solFmt(v, v >= 100 ? 0 : 1) + ' SOL', px + pw - 24, y); g.textAlign = 'left';
-        rrect(g, px + 24, y + 10, pw - 48, 8, 4); g.fillStyle = 'rgba(255,255,255,0.06)'; g.fill();
-        rrect(g, px + 24, y + 10, Math.max(8, (pw - 48) * v / mx), 8, 4); g.fillStyle = MINT; g.fill();
+        const by = py + 92 + k * step; font('500 15px Sora'); g.fillStyle = INK; let nm = n; while (g.measureText(nm).width > 250 && nm.length > 4) nm = nm.slice(0, -2); if (nm !== n) nm += '…'; g.fillText(nm, ix, by);
+        font('600 15px "JetBrains Mono"'); g.fillStyle = MINT; g.textAlign = 'right'; g.fillText(solFmt(v, v >= 100 ? 0 : 1) + ' SOL', ix + iw, by); g.textAlign = 'left';
+        rrect(g, ix, by + 12, iw, 6, 3); g.fillStyle = 'rgba(255,255,255,0.06)'; g.fill(); rrect(g, ix, by + 12, Math.max(6, iw * v / mx), 6, 3); g.fillStyle = MINT; g.fill();
       });
+      return new Promise(res => c.toBlob(res, 'image/png'));
     }
-    // stat chips
-    const chips = (s.chips || []).slice(0, 4); let cxp = 64;
-    chips.forEach(([k, val, tone]) => {
-      g.font = '500 17px Sora'; const kw = g.measureText(k).width; g.font = '600 20px "JetBrains Mono"'; const vw = g.measureText(val).width; const w = kw + vw + 46;
-      rrect(g, cxp, 500, w, 52, 14); g.fillStyle = tone === 'red' ? 'rgba(255,120,120,0.10)' : 'rgba(255,255,255,0.045)'; g.fill(); g.strokeStyle = tone === 'red' ? 'rgba(255,120,120,0.35)' : 'rgba(255,255,255,0.09)'; g.lineWidth = 1; g.stroke();
-      g.fillStyle = MUTED; g.font = '500 17px Sora'; g.fillText(k, cxp + 18, 532); g.fillStyle = tone === 'red' ? '#ff9b9b' : INK; g.font = '600 20px "JetBrains Mono"'; g.fillText(val, cxp + 28 + kw, 533);
-      cxp += w + 12;
+    if (recRows) { g.fillStyle = a(.55); font('400 14px Sora'); g.fillText('Track record', ix, py + 38); recRows.forEach(([k, v, tone], i) => { const yy = py + 70 + i * 64; g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(ix, yy, iw, 1); g.fillStyle = a(.55); font('400 16px Sora'); g.fillText(k, ix, yy + 40); g.fillStyle = tone === 'red' ? RED : INK; font('600 22px "JetBrains Mono"'); g.textAlign = 'right'; g.fillText(v, ix + iw, yy + 41); g.textAlign = 'left'; }); return new Promise(res => c.toBlob(res, 'image/png')); }
+    g.fillStyle = a(.55); font('400 14px Sora'); g.fillText('Market cap', ix, py + 38);
+    if (s.pill) pill(s.pill.t, s.pill.tone, ix + iw, py + 20);
+    g.fillStyle = INK; font('600 34px Sora', '-1px'); g.fillText(s.mcapText || '', ix, py + 92);
+    const vw = g.measureText(s.mcapText || '').width;
+    font('600 14px "JetBrains Mono"'); if (s.down != null) { g.fillStyle = s.down > 1 ? (s.down >= 80 ? RED : a(.55)) : MINT; g.fillText(s.down > 1 ? `−${s.down >= 99 ? s.down.toFixed(1) : Math.round(s.down)}% from peak` : 'at its peak', ix + vw + 12, py + 92); }
+    let ry = py + 128;
+    if (hasChart) {
+      const cy = py + 132, CH = 250, n = pts.length - 1, mx = Math.max(...pts.map(p => p.m)) * 1.08;
+      const X = i => ix + i / n * iw, Y = v => cy + CH - v / mx * CH;
+      g.strokeStyle = 'rgba(255,255,255,.06)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(ix, cy + CH / 3 * k); g.lineTo(ix + iw, cy + CH / 3 * k); g.stroke(); }
+      const line = new Path2D(); pts.forEach((p, i) => i ? line.lineTo(X(i), Y(p.m)) : line.moveTo(X(i), Y(p.m)));
+      const area = new Path2D(line); area.lineTo(ix + iw, cy + CH); area.lineTo(ix, cy + CH); area.closePath();
+      const fg = g.createLinearGradient(0, cy, 0, cy + CH); fg.addColorStop(0, 'rgba(94,240,176,.28)'); fg.addColorStop(1, 'rgba(94,240,176,0)'); g.fillStyle = fg; g.fill(area);
+      g.strokeStyle = MINT; g.lineWidth = 2.4; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(line); g.lineWidth = 1;
+      // a label on a dark chip, so it stays readable when it lands on the line
+      const tag = (txt, x, yy, col, left) => { font('500 11.5px "JetBrains Mono"'); const w = g.measureText(txt).width + 14, x0 = left ? x - w : x; rrect(g, x0, yy - 13, w, 20, 6); g.fillStyle = 'rgba(10,13,12,.88)'; g.fill(); g.fillStyle = col; g.fillText(txt, x0 + 7, yy + 1); };
+      let pk = 0; pts.forEach((p, i) => { if (p.m > pts[pk].m) pk = i; });
+      const pxk = X(pk), pyk = Y(pts[pk].m);
+      if (s.claim && s.claim.i != null) {
+        const cx = X(s.claim.i), cyy = Y(pts[s.claim.i].m), left = cx > ix + iw - 190, up = cyy > cy + 70;
+        const ly = up ? cyy - 46 : cyy + 52, lx = left ? cx - 40 : cx + 40;
+        g.strokeStyle = '#ff6a55'; g.setLineDash([3, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx, cyy); g.lineTo(lx, ly + (up ? 6 : -10)); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+        tag(`Dev claimed ${solFmt(s.claim.sol, 1)} SOL`, left ? lx - 4 : lx + 4, ly, RED, left);
+        g.beginPath(); g.arc(cx, cyy, 5.5, 0, Math.PI * 2); g.fillStyle = '#ff6a55'; g.fill(); g.strokeStyle = BG; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 1;
+      }
+      g.beginPath(); g.arc(pxk, pyk, 5, 0, Math.PI * 2); g.fillStyle = BG; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); g.lineWidth = 1;
+      tag(`Peak ${s.peakText}`, pxk > ix + iw - 150 ? pxk - 12 : pxk + 12, pyk + 4, INK, pxk > ix + iw - 150);
+      ry = cy + CH + 26;
+    }
+    (s.rows || []).slice(0, hasChart ? 3 : 6).forEach(([k, v, tone], i) => {
+      const yy = ry + i * 44; g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(ix, yy, iw, 1);
+      g.fillStyle = a(.55); font('400 14.5px Sora'); g.fillText(k, ix, yy + 28);
+      g.fillStyle = tone === 'red' ? RED : tone === 'mint' ? MINT : INK; font('600 14.5px "JetBrains Mono"'); g.textAlign = 'right'; g.fillText(v, ix + iw, yy + 28); g.textAlign = 'left';
     });
-    // footer
-    g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(64, 590, W - 128, 1);
-    g.fillStyle = FAINT; g.font = '500 18px Sora'; g.fillText('Check what any pump.fun dev made. Free, no wallet needed.', 64, 632);
-    g.fillStyle = MINT; g.font = '600 19px "JetBrains Mono"'; g.textAlign = 'right'; g.fillText('devbag.org', W - 64, 632); g.textAlign = 'left';
     return new Promise(res => c.toBlob(res, 'image/png'));
   }
   // ---------- share dialog: post the card on X with or without the link, or save it ----------
@@ -444,7 +460,34 @@
     else if (all) x.push('claimed all of it');
     return { stamp, line: parts.join(' '), flags, x, crash: crashClaim, down: dd >= 0.5 ? pctDown(dd) : null };
   }
-  const stampHTML = st => st ? `<span class="stamp ${st.tone}" role="note">${esc(st.t)}</span>` : '';
+  // what the share card's chart panel needs: hourly closes plus a point at the high of any candle that spiked, the biggest claim,
+  // a pill, a plain story sentence and three rows of facts. Rows only say what the data proves (claims only for a plain wallet).
+  function cardData(d, rcp, say, st, nFlags) {
+    const bars = (d.chart || []).filter(b => b.c > 0), mc = (d.market && d.market.mcapUsd) || 0;
+    const series = [];
+    bars.forEach((b, i) => { const prev = i ? bars[i - 1].c : b.c; if (b.h && b.h > Math.max(prev, b.c) * 1.15) series.push({ t: b.t + 1800e3, m: b.h * 1e9 }); series.push({ t: b.t + 3600e3, m: b.c * 1e9 }); });
+    if (series.length && mc > 0) series.push({ t: Date.now(), m: mc });
+    const ath = Math.max((d.market && d.market.athMcapUsd) || 0, mc, ...series.map(p => p.m)), down = ath > 0 ? 100 - mc / ath * 100 : null;
+    const e = d.earnings || {}, earned = +e.thisCoinSol || 0, solo = rcp === 'dev' && d.receiverKind === 'wallet' && earned > 0 && (+e.allCoinsSol || 0) <= earned * 1.05;
+    const t0 = d.launchedAt ? Date.parse(d.launchedAt) : 0, claims = solo ? (d.cashOuts || []).filter(c => c.t >= t0) : [];
+    const claimed = claims.reduce((s, c) => s + c.sol, 0), big = claims.reduce((m, c) => !m || c.sol > m.sol ? c : m, null);
+    let claim = null;
+    if (big && big.sol >= 0.5 && series.length > 2) { let i = series.findIndex(p => p.t >= big.t); if (i < 0) i = series.length - 1; claim = { i, sol: big.sol }; }
+    const ds = devState(d), atl = d.cashOutsComplete === true ? '' : 'at least ';
+    const rows = [['Peak market cap', usd(ath)]];
+    if (rcp === 'holders') rows.push(['Fees go to', 'Holders', 'mint']);
+    else if (rcp === 'traders') rows.push(['Fees go to', 'Traders (cashback)', 'mint']);
+    else if (d.receiverKind === 'feeshare') rows.push(['Fees go to', 'Fee-sharing account']);
+    else if (solo && claimed >= 0.01) rows.push(['Claimed so far', `${atl}${solFmt(claimed, claimed >= 100 ? 0 : 1)} SOL`, claimed >= earned * 0.95 ? 'red' : '']);
+    else if (solo && d.cashOutsComplete === true) rows.push(['Claimed so far', 'None yet', 'mint']);
+    else rows.push(['Red flags', String(nFlags), nFlags ? 'red' : '']);
+    if (ds && ds.L > 0.05) rows.push(['Dev bag', `${pctF(ds.L)} → ${pctF(ds.now)}${ds.sold ? ' (sold)' : ''}`, ds.sold ? 'red' : '']);
+    else if (d.launch) rows.push(['Dev bought at launch', pctF(d.launch.devPct || 0)]);
+    const pill = st && st.stamp ? st.stamp : rcp === 'holders' ? { t: 'Fees go to holders', tone: 'mint' } : rcp === 'traders' ? { t: 'Cashback to traders', tone: 'mint' } : null;
+    const story = say.map(x => x.replace(/<[^>]+>/g, '')).join(' ').replace(/\s+/g, ' ').trim();
+    return { series, down, peakText: usd(ath), claim, rows, pill, story };
+  }
+  const stampHTML = st => st ?`<span class="stamp ${st.tone}" role="note">${esc(st.t)}</span>` : '';
   // Each meter runs from 0 to twice its 'bad' line, so small holdings still show; the right end is labelled.
   function safetyCard(d, ws) {
     const sf = d.safety || {}, h = d.holders || {}, L = d.launch ? d.launch.devPct : null, tones = [];
@@ -511,6 +554,7 @@
     share = { stamp: st && st.stamp, title: d.name, sub: `$${d.symbol} · ${short(d.mint)}`, image: imgUrl(d.mint), label, value, usd: usdLine ? `≈ ${usdLine}` : '', color: cls === 'sky' ? '#8cc8ff' : cls === 'dim' ? '#f4f5fa' : '#5ef0b0', file: d.symbol,
       chart: cpts, mcapText: usd(d.market.mcapUsd), peakText: usd(Math.max(...cpts, 0)),
       chips: [['Market cap', usd(d.market.mcapUsd)], ['Peak', usd(d.market.athMcapUsd)], (ds => ds ? ['Dev holds', pctF(ds.now) + (ds.sold ? ' (sold)' : ''), ds.sold ? 'red' : ''] : ['Holders', d.holders && d.holders.total ? d.holders.total.toLocaleString('en-US') : '?'])(devState(d)), ['Red flags', String(nFlags), nFlags ? 'red' : '']] };
+    Object.assign(share, cardData(d, rcp, say, st, nFlags));
     const xText = rcp === 'dev' || rcp === 'shared' ? `The dev of $${d.symbol} made ${solFmt(e.thisCoinSol, 2)} SOL (${usd(e.thisCoinUsd)}) in creator fees from this coin.` : rcp === 'holders' ? `$${d.symbol} pays its fees to holders, not the dev.` : `What did the dev of $${d.symbol} make?`;
     const dsx = devState(d), xFull = st && st.x.length && (rcp === 'dev' || rcp === 'shared')
       ? `The dev of $${d.symbol} made ${solFmt(e.thisCoinSol, 2)} SOL (${usd(e.thisCoinUsd)}) in creator fees, ${st.x.length > 1 ? st.x.slice(0, -1).join(', ') + ' and ' + st.x[st.x.length - 1] : st.x[0]}.${st.down && !st.crash ? ` The coin is ${st.down}% below its peak.` : ''}`
@@ -606,7 +650,7 @@
       ${flags.length ? `<div class="card c-flags2"><h3>Track record</h3><ul class="flags fgrid">${flags.map(f => `<li class="flag ${f.c}">${esc(f.t)}</li>`).join('')}</ul></div>` : ''}
       ${list.length ? `<div class="card c-coins"><h3>Coins this wallet launched <span class="count">${list.length}</span></h3><div class="tiles">${list.map((c, i) => `<a class="ctile" href="${linkFor(c.mint)}" data-ca="${esc(c.mint)}"${i >= LIM ? ' hidden' : ''}>${img(c.mint)}<span class="g"><span class="nm">${esc(c.name)}</span><span class="meta${earned[c.mint] >= 0.1 ? ' pos' : ''}">${earned[c.mint] ? `${solFmt(earned[c.mint])} SOL earned` : `peak ${usd(c.athMcapUsd)}`}</span></span></a>`).join('')}</div>${list.length > LIM ? `<button type="button" class="btn more" data-more>Show all ${list.length}</button>` : ''}</div>` : ''}
     </div>`;
-    share.bars = rows.slice(0, 5).map(([n, v]) => [n, v]);
+    share.bars = rows.slice(0, 5).map(([n, v]) => [n, v]); share.story = say.map(x => x.replace(/<[^>]+>/g, '')).join(' ');
     out.hidden = false;
     document.title = `Dev wallet ${short(d.wallet)}: made ${solFmt(e.allCoinsSol, 1)} SOL · DevBag`;
   }
